@@ -1,0 +1,144 @@
+
+<h2 class="sr-only">Gráfico interativo de problemas ambientais por área</h2>
+
+<div style="padding: 0.5rem 0 1rem;">
+  <div style="font-size: 13px; color: var(--color-text-secondary); margin-bottom: 8px;">Selecione uma área:</div>
+  <div id="tabs" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1.5rem;"></div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 1.2rem;" id="legend"></div>
+
+  <div style="position: relative; width: 100%; height: 320px;">
+    <canvas id="barChart" role="img" aria-label="Gráfico de barras mostrando percentual de problemas ambientais por área"></canvas>
+  </div>
+
+  <div style="position: relative; width: 100%; height: 260px; margin-top: 2rem;">
+    <canvas id="radarChart" role="img" aria-label="Gráfico radar do perfil de problemas da área selecionada"></canvas>
+  </div>
+
+  <div style="margin-top: 1.5rem;">
+    <div style="font-size: 11px; color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 10px;">Problemas mais críticos nesta área</div>
+    <div id="summary" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px;"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const data = {
+  areas: ['Área 5, Micro 4','Área 6, Micro 1','Área 6, Micro 2','Área 6, Micro 3','Área 6, Micro 4'],
+  totals: [11,3,12,14,23],
+  problems: {
+    'Sem pavimentação':   [72.7,0,0,0,4.3],
+    'Água parada':        [0,0,0,7.1,26.1],
+    'Animais soltos':     [54.5,0,0,64.3,52.2],
+    'Entulho/descarte':   [45.5,66.7,0,64.3,47.8],
+    'Acúmulo de lixo':    [27.3,0,25,35.7,13],
+    'Queimadas':          [45.5,66.7,25,64.3,43.5],
+    'Terreno baldio':     [72.7,33.3,50,78.6,69.6],
+    'Sem rede de esgoto': [9.1,0,16.7,0,8.7],
+  }
+};
+
+const pNames = Object.keys(data.problems);
+const colors = ['#185FA5','#E24B4A','#2d7a4e','#BA7517','#7F77DD','#c4622d','#0F6E56','#D4537E'];
+
+let selected = 0;
+
+function getVals(i) { return pNames.map(p => data.problems[p][i]); }
+
+const tabsEl = document.getElementById('tabs');
+const legendEl = document.getElementById('legend');
+const summaryEl = document.getElementById('summary');
+
+legendEl.innerHTML = pNames.map((p,i) =>
+  `<span style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--color-text-secondary)">
+    <span style="width:10px;height:10px;border-radius:2px;flex-shrink:0;background:${colors[i]};"></span>${p}
+  </span>`
+).join('');
+
+function renderTabs() {
+  tabsEl.innerHTML = data.areas.map((a,i) =>
+    `<button onclick="selectArea(${i})" style="
+      font-size:12px;padding:5px 11px;border-radius:6px;cursor:pointer;
+      border:1px solid ${i===selected?'#185FA5':'var(--color-border-tertiary)'};
+      background:${i===selected?'#E6F1FB':'var(--color-background-primary)'};
+      color:${i===selected?'#185FA5':'var(--color-text-secondary)'};
+      font-weight:${i===selected?'500':'400'};
+    ">${a} <span style="font-size:10px;opacity:0.7;"></span></button>`
+  ).join('');
+}
+
+function renderSummary(i) {
+  const vals = getVals(i);
+  const top = [...vals.map((v,j)=>({v,j}))].sort((a,b)=>b.v-a.v).slice(0,4);
+  summaryEl.innerHTML = top.map(({v,j}) =>
+    `<div style="background:var(--color-background-secondary);border-radius:var(--border-radius-md);padding:12px;">
+      <div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:4px;">${pNames[j]}</div>
+      <div style="font-size:20px;font-weight:500;color:${v>=60?'#A32D2D':v>=30?'#854F0B':'var(--color-text-primary)'};">${Math.round(v)}%</div>
+    </div>`
+  ).join('');
+}
+
+let barChart, radarChart;
+
+function buildCharts() {
+  const vals = getVals(selected);
+  if (barChart) barChart.destroy();
+  if (radarChart) radarChart.destroy();
+
+  barChart = new Chart(document.getElementById('barChart'), {
+    type: 'bar',
+    data: {
+      labels: pNames,
+      datasets: [{ label: data.areas[selected], data: vals, backgroundColor: colors, borderRadius: 4 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ` ${Math.round(ctx.parsed.y)}% das visitas` } }
+      },
+      scales: {
+        y: { min:0, max:100, ticks:{ callback:v=>v+'%', font:{size:11} }, grid:{color:'rgba(128,128,128,0.1)'} },
+        x: { ticks:{ font:{size:10}, maxRotation:30 }, grid:{display:false} }
+      }
+    }
+  });
+
+  radarChart = new Chart(document.getElementById('radarChart'), {
+    type: 'radar',
+    data: {
+      labels: pNames,
+      datasets: [{
+        label: data.areas[selected],
+        data: vals,
+        backgroundColor: 'rgba(24,95,165,0.12)',
+        borderColor: '#185FA5',
+        pointBackgroundColor: '#185FA5',
+        pointRadius: 3,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        r: {
+          min:0, max:100,
+          ticks:{ stepSize:25, callback:v=>v+'%', font:{size:9}, backdropColor:'transparent' },
+          pointLabels:{ font:{size:10} },
+          grid:{ color:'rgba(128,128,128,0.12)' }
+        }
+      }
+    }
+  });
+
+  renderSummary(selected);
+}
+
+function selectArea(i) {
+  selected = i;
+  renderTabs();
+  buildCharts();
+}
+
+renderTabs();
+buildCharts();
+</script>
